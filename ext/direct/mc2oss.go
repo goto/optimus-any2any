@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"maps"
 	"os"
 	"path/filepath"
 	"strings"
@@ -13,9 +14,9 @@ import (
 	"github.com/aliyun/aliyun-odps-go-sdk/odps"
 	"github.com/aliyun/aliyun-odps-go-sdk/odps/tunnel"
 	"github.com/goto/optimus-any2any/ext/maxcompute"
-	"github.com/goto/optimus-any2any/internal/ext/compiler"
 	"github.com/goto/optimus-any2any/internal/component/common"
 	"github.com/goto/optimus-any2any/internal/config"
+	"github.com/goto/optimus-any2any/internal/ext/compiler"
 	"github.com/goto/optimus-any2any/internal/ext/helper"
 	"github.com/goto/optimus-any2any/internal/ext/model"
 	"github.com/goto/optimus-any2any/pkg/flow"
@@ -32,6 +33,7 @@ type mc2oss struct {
 	destinationURITemplate *template.Template
 	prefixMetadata         string
 	logViewRetentionInDays int
+	additionalHints        map[string]string
 	cleanFuncs             []func() error
 }
 
@@ -87,6 +89,7 @@ func NewMC2OSS(ctx context.Context, l *slog.Logger, prefixMetadata string, cfgMC
 		destinationURITemplate: destinationURITemplate,
 		prefixMetadata:         prefixMetadata,
 		logViewRetentionInDays: cfgMC.LogViewRetentionInDays,
+		additionalHints:        cfgMC.AdditionalHints,
 	}
 
 	return mo, nil
@@ -133,6 +136,7 @@ func (mo *mc2oss) Run() []error {
 				return errors.WithStack(err)
 			}
 			hints := map[string]string{}
+			maps.Copy(hints, mo.additionalHints)
 			if strings.Contains(query, ";") {
 				hints["odps.sql.submit.mode"] = "script"
 			}
