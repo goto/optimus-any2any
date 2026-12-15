@@ -41,7 +41,7 @@ func CSV2JSON(l *slog.Logger, src io.ReadSeeker, skipHeader bool, skipRows int, 
 				rowOffset += len(line)
 				skipRows--
 			}
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				break
 			}
 			if err != nil {
@@ -60,7 +60,7 @@ func CSV2JSON(l *slog.Logger, src io.ReadSeeker, skipHeader bool, skipRows int, 
 
 	headers := []string{}
 	isHeader := true
-	for record, err := csvReader.Read(); err != io.EOF; record, err = csvReader.Read() {
+	for record, err := csvReader.Read(); !errors.Is(err, io.EOF); record, err = csvReader.Read() {
 		if err != nil {
 			l.Error(fmt.Sprintf("failed to read csv: %v", err))
 			return nil, errors.WithStack(err)

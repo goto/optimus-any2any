@@ -8,7 +8,6 @@ import (
 
 type NormalizeLineEndingReader struct {
 	io.Reader
-	buf [1]byte
 }
 
 func NewNormalizeLineEndingReader(r io.Reader) *NormalizeLineEndingReader {
@@ -16,16 +15,19 @@ func NewNormalizeLineEndingReader(r io.Reader) *NormalizeLineEndingReader {
 }
 
 func (n *NormalizeLineEndingReader) Read(p []byte) (int, error) {
-	i := 0
-	for i < len(p) {
-		b, err := n.readNormalizedByte()
-		if err != nil {
-			return i, errors.WithStack(err)
+	nRead, err := n.Reader.Read(p)
+	for i := 0; i < nRead; i++ {
+		if p[i] == '\r' {
+			p[i] = '\n'
 		}
-		p[i] = b
-		i++
 	}
-	return i, nil
+	if err != nil {
+		if errors.Is(err, io.EOF) {
+			return nRead, io.EOF
+		}
+		return nRead, errors.WithStack(err)
+	}
+	return nRead, nil
 }
 
 func (n *NormalizeLineEndingReader) Seek(offset int64, whence int) (int64, error) {
@@ -33,21 +35,4 @@ func (n *NormalizeLineEndingReader) Seek(offset int64, whence int) (int64, error
 		return seeker.Seek(offset, whence)
 	}
 	return 0, nil
-}
-
-func (n *NormalizeLineEndingReader) readNormalizedByte() (byte, error) {
-	nRead, err := n.Reader.Read(n.buf[:])
-	if err != nil {
-		return 0, errors.WithStack(err)
-	}
-	if nRead == 0 {
-		return 0, io.EOF
-	}
-	b := n.buf[0]
-
-	if b == '\r' {
-		return '\n', nil
-	}
-
-	return b, nil
 }
