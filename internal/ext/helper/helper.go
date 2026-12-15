@@ -48,7 +48,7 @@ func (r *RecordReader) ReadRecord() iter.Seq2[*model.Record, error] {
 					return
 				}
 			}
-			if err == io.EOF {
+			if errors.Is(err, io.EOF) {
 				break
 			}
 			if err != nil {
