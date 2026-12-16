@@ -135,3 +135,66 @@ func TestCSV2JSONWithNormalizeLineEndingReader(t *testing.T) {
 		})
 	}
 }
+
+func readConvertedRecords(t *testing.T, logger *slog.Logger, r io.ReadSeeker, skipRows int, delimiter rune, opts ...fileconverter.CSV2JSONOption) []map[string]any {
+	t.Helper()
+	dst, err := fileconverter.CSV2JSON(logger, r, false, skipRows, delimiter, opts...)
+	require.NoError(t, err)
+	defer func() {
+		dst.Close()
+		os.Remove(dst.Name())
+	}()
+
+	var got []map[string]any
+	for rec, err := range helper.NewRecordReader(logger, dst).ReadRecord() {
+		require.NoError(t, err)
+		m := make(map[string]any)
+		for k, v := range rec.AllFromFront() {
+			m[k] = v
+		}
+		got = append(got, m)
+	}
+	return got
+}
+
+func TestCSV2JSONWithLazyQuotes(t *testing.T) {
+	logger := slog.New(slog.NewTextHandler(io.Discard, nil))
+
+	t.Run("TSV with bare quote fails when LazyQuotes is false", func(t *testing.T) {
+		content := "id\tname\n1\tacme/product-item \"XL\n2\tbob\n"
+		r := xio.NewNormalizeLineEndingReader(strings.NewReader(content))
+		dst, err := fileconverter.CSV2JSON(logger, r, false, 0, '\t', fileconverter.WithCSVLazyQuotes(false))
+		require.Error(t, err)
+		assert.Nil(t, dst)
+	})
+
+	t.Run("TSV with bare quote succeeds when LazyQuotes is true", func(t *testing.T) {
+		content := "id\tname\n1\tacme/product-item \"XL\n2\tbob\n"
+		r := xio.NewNormalizeLineEndingReader(&ossLikeReadSeeker{data: []byte(content)})
+		got := readConvertedRecords(t, logger, r, 0, '\t', fileconverter.WithCSVLazyQuotes(true))
+		assert.Equal(t, []map[string]any{
+			{"id": "1", "name": `acme/product-item "XL`},
+			{"id": "2", "name": "bob"},
+		}, got)
+	})
+
+	t.Run("CSV with bare quote succeeds when LazyQuotes is true", func(t *testing.T) {
+		content := "id,name\n1,item \"A\n2,item B\n"
+		r := xio.NewNormalizeLineEndingReader(strings.NewReader(content))
+		got := readConvertedRecords(t, logger, r, 0, ',', fileconverter.WithCSVLazyQuotes(true))
+		assert.Equal(t, []map[string]any{
+			{"id": "1", "name": `item "A`},
+			{"id": "2", "name": "item B"},
+		}, got)
+	})
+
+	t.Run("TSV with surrounding quotes and inner bare quote succeeds when LazyQuotes is true", func(t *testing.T) {
+		content := "id\tname\n1\t\"acme/product \"XL\"\n2\t\"bob\tsmith\"\n"
+		r := xio.NewNormalizeLineEndingReader(strings.NewReader(content))
+		got := readConvertedRecords(t, logger, r, 0, '\t', fileconverter.WithCSVLazyQuotes(true))
+		assert.Equal(t, []map[string]any{
+			{"id": "1", "name": `acme/product "XL`},
+			{"id": "2", "name": "bob\tsmith"},
+		}, got)
+	})
+}

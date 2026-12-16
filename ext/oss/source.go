@@ -25,6 +25,7 @@ type OSSSource struct {
 	path           string
 	filenameColumn string
 	csvDelimiter   rune
+	csvLazyQuotes  bool
 	skipHeader     bool
 	skipRows       int
 }
@@ -33,7 +34,7 @@ var _ flow.Source = (*OSSSource)(nil)
 
 // NewSource creates a new OSSSource.
 func NewSource(commonSource common.Source, creds string,
-	sourceURI string, filenameColumn string, csvDelimiter rune, skipHeader bool, skipRows int, opts ...common.Option) (*OSSSource, error) {
+	sourceURI string, filenameColumn string, csvDelimiter rune, csvLazyQuotes bool, skipHeader bool, skipRows int, opts ...common.Option) (*OSSSource, error) {
 	// create OSS client
 	client, err := NewOSSClient(commonSource.Context(), creds, OSSClientConfig{})
 	if err != nil {
@@ -53,6 +54,7 @@ func NewSource(commonSource common.Source, creds string,
 		path:           strings.TrimPrefix(parsedURL.Path, "/"),
 		filenameColumn: filenameColumn,
 		csvDelimiter:   csvDelimiter,
+		csvLazyQuotes:  csvLazyQuotes,
 		skipHeader:     skipHeader,
 		skipRows:       skipRows,
 	}
@@ -109,26 +111,23 @@ func (o *OSSSource) process() error {
 
 			// TODO: refactor this
 			var r io.ReadSeeker = xio.NewNormalizeLineEndingReader(ossFile)
-			switch filepath.Ext(oss.ToString(objectProp.Key)) {
+			switch ext := filepath.Ext(oss.ToString(objectProp.Key)); ext {
 			case ".json":
 				// skip
 				o.Logger().Debug(fmt.Sprintf("file format is json: %s", oss.ToString(objectProp.Key)))
-			case ".csv":
-				dst, err := fileconverter.CSV2JSON(o.Logger(), r, o.skipHeader, o.skipRows, o.csvDelimiter)
-				if err != nil {
-					o.Logger().Error(fmt.Sprintf("failed to convert csv to json: %s", oss.ToString(objectProp.Key)))
-					return errors.WithStack(err)
+			case ".csv", ".tsv":
+				delimiter := o.csvDelimiter
+				if ext == ".tsv" {
+					delimiter = rune('\t')
 				}
-				r = dst
-			case ".tsv":
-				dst, err := fileconverter.CSV2JSON(o.Logger(), r, o.skipHeader, o.skipRows, rune('\t'))
+				dst, err := fileconverter.CSV2JSON(o.Logger(), r, o.skipHeader, o.skipRows, delimiter, fileconverter.WithCSVLazyQuotes(o.csvLazyQuotes))
 				if err != nil {
-					o.Logger().Error(fmt.Sprintf("failed to convert tsv to json: %s", oss.ToString(objectProp.Key)))
+					o.Logger().Error(fmt.Sprintf("failed to convert %s to json: %s", strings.TrimPrefix(ext, "."), oss.ToString(objectProp.Key)))
 					return errors.WithStack(err)
 				}
 				r = dst
 			default:
-				o.Logger().Warn(fmt.Sprintf("unsupported file format: %s, use default (json)", filepath.Ext(oss.ToString(objectProp.Key))))
+				o.Logger().Warn(fmt.Sprintf("unsupported file format: %s, use default (json)", ext))
 				// skip
 			}
 
