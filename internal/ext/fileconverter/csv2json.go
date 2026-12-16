@@ -13,7 +13,17 @@ import (
 	"github.com/pkg/errors"
 )
 
-func CSV2JSON(l *slog.Logger, src io.ReadSeeker, skipHeader bool, skipRows int, delimiter rune) (*os.File, error) {
+// CSV2JSONOption configures CSV2JSON parsing behavior.
+type CSV2JSONOption func(*csv.Reader)
+
+// WithCSVLazyQuotes configures csv.Reader.LazyQuotes when reading CSV/TSV input.
+func WithCSVLazyQuotes(lazyQuotes bool) CSV2JSONOption {
+	return func(r *csv.Reader) {
+		r.LazyQuotes = lazyQuotes
+	}
+}
+
+func CSV2JSON(l *slog.Logger, src io.ReadSeeker, skipHeader bool, skipRows int, delimiter rune, opts ...CSV2JSONOption) (*os.File, error) {
 	// Create a temporary file to write the JSON data
 	dst, err := os.CreateTemp(os.TempDir(), "json-*")
 	if err != nil {
@@ -57,6 +67,9 @@ func CSV2JSON(l *slog.Logger, src io.ReadSeeker, skipHeader bool, skipRows int, 
 
 	csvReader := csv.NewReader(src)
 	csvReader.Comma = delimiter
+	for _, opt := range opts {
+		opt(csvReader)
+	}
 
 	headers := []string{}
 	isHeader := true
