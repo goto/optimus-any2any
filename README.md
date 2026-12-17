@@ -90,6 +90,8 @@ It applies when sink and source are in the same environment. For example, transf
 | | GMAIL__FILTER | Gmail filter based on gmail filter rules |
 | | GMAIL__FILENAME_COLUMN | Column name for the filename. (default: __METADATA__filename) |
 | | GMAIL__CSV_DELIMITER | Delimiter for CSV file format. (default: ,) |
+| | GMAIL__XLSX_SHEET | Sheet name to read from xlsx attachments. (default: first sheet) |
+| | GMAIL__XLSX_SKIP_ROWS | Rows to skip before the xlsx header row. (default: 0) |
 | MC | MC__CREDENTIALS | Credentials for MaxCompute. |
 | | MC__PRE_QUERY_FILE_PATH | Path to the pre sql query file. (empty for ignore) |
 | | MC__QUERY_FILE_PATH | Path to the query file. |

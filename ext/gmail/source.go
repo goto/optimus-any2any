@@ -25,6 +25,8 @@ type GmailSource struct {
 
 	filenameColumn string
 	csvDelimiter   rune
+	xlsxSheet      string
+	xlsxSkipRows   int
 }
 
 var _ flow.Source = (*GmailSource)(nil)
@@ -33,6 +35,7 @@ func NewSource(commonSource common.Source,
 	tokenJSON string,
 	filterRules, filenameColumn string,
 	csvDelimiter rune,
+	xlsxSheet string, xlsxSkipRows int,
 	opts ...common.Option) (*GmailSource, error) {
 
 	// create gmail service
@@ -48,6 +51,8 @@ func NewSource(commonSource common.Source,
 		filterRules:    filterRules,
 		filenameColumn: filenameColumn,
 		csvDelimiter:   csvDelimiter,
+		xlsxSheet:      xlsxSheet,
+		xlsxSkipRows:   xlsxSkipRows,
 	}
 
 	// add clean func
@@ -136,6 +141,13 @@ func (gs *GmailSource) process() error {
 				dst, err := fileconverter.CSV2JSON(gs.Logger(), r, false, 0, rune('\t'))
 				if err != nil {
 					gs.Logger().Error(fmt.Sprintf("failed to convert tsv to json: %s", err.Error()))
+					return errors.WithStack(err)
+				}
+				r = dst
+			case ".xlsx":
+				dst, err := fileconverter.XLSX2JSON(gs.Logger(), bytes.NewReader(data), gs.xlsxSheet, gs.xlsxSkipRows)
+				if err != nil {
+					gs.Logger().Error(fmt.Sprintf("failed to convert xlsx to json: %s", err.Error()))
 					return errors.WithStack(err)
 				}
 				r = dst
